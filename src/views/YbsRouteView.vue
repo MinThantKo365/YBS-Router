@@ -367,7 +367,7 @@ watch(
           :aria-selected="activeTab === tab.id"
           @click="activeTab = tab.id"
         >
-          <YbsIcon :name="tab.icon" :size="14" />
+          <YbsIcon :name="tab.icon" :size="20" />
           <span>{{ tab.label }}</span>
           <span v-if="tab.id === 'stops' && stopCount" class="panel-tabs__count">{{ stopCount }}</span>
           <span
@@ -772,6 +772,14 @@ watch(
     grid-area: tabs;
   }
 
+  /* Compact icons in the slim top tab strip. */
+  .panel-tabs__btn .ybs-icon {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border-radius: 0;
+  }
+
   .area-map {
     grid-area: map;
   }
@@ -846,7 +854,7 @@ watch(
   }
 
   .panel-tabs__btn .ybs-icon {
-    padding: 3px;
+    padding: 5px;
     border-radius: 999px;
     transition:
       background 0.18s ease,
