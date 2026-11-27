@@ -11,6 +11,9 @@ export default defineConfig({
   server: {
     allowedHosts: ['.minthantko.site'],
   },
+  preview: {
+    allowedHosts: ['.minthantko.site'],
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
