@@ -4,6 +4,11 @@ Interactive Yangon Bus Service (YBS) route explorer — pick a bus line, see the
 route on an OpenStreetMap map, browse every stop, and (optionally) track a bus
 position from a real GPS feed or the built-in demo simulation.
 
+> **Data credit:** all bus route, stop and coordinate data comes from
+> [**YBS-Bus-Data** by hidecard](https://github.com/hidecard/YBS-Bus-Data) —
+> a community-maintained dataset of Yangon Bus Service routes. Huge thanks to
+> its contributors! 🙏
+
 Built with the existing **Vue 3 + TypeScript + Vite** project, **Leaflet** and the
 cloned **YBS-Bus-Data** JSON files. No route data is hardcoded in components and
 the original JSON files are left untouched.
