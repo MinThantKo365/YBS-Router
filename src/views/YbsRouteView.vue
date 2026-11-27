@@ -367,7 +367,7 @@ watch(
           :aria-selected="activeTab === tab.id"
           @click="activeTab = tab.id"
         >
-          <YbsIcon :name="tab.icon" :size="24" />
+          <YbsIcon :name="tab.icon" :size="32" :stroke-width="2.4" />
           <span>{{ tab.label }}</span>
           <span v-if="tab.id === 'stops' && stopCount" class="panel-tabs__count">{{ stopCount }}</span>
           <span
@@ -846,15 +846,16 @@ watch(
     gap: 3px;
     flex: 1;
     min-width: 0;
-    height: 58px;
+    height: 74px;
     padding: 0 2px;
     border-radius: 13px;
-    font-size: 0.6rem;
+    font-size: 0.68rem;
+    font-weight: 700;
     letter-spacing: 0.01em;
   }
 
   .panel-tabs__btn .ybs-icon {
-    padding: 6px;
+    padding: 8px;
     border-radius: 999px;
     transition:
       background 0.18s ease,
