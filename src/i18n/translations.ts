@@ -53,6 +53,8 @@ const en = {
     'Try a shorter query, another spelling, or the Myanmar name of the stop.',
   'stopSearch.results': '{count} stops found',
   'stopSearch.busChipAria': 'Open YBS {number} at this stop',
+  'stopSearch.showAll': 'all',
+  'stopSearch.showLess': 'less',
 
   'selector.eyebrow': 'Yangon bus network',
   'selector.title': 'Select a YBS route',
@@ -247,6 +249,8 @@ const my: Record<keyof typeof en, string> = {
     'စာလုံးနည်းနည်း၊ အသုံးအနှုန်း အခြား၊ သို့မဟုတ် မြန်မာအမည်ဖြင့် ထပ်ကြိုးစားပါ။',
   'stopSearch.results': 'မှတ်တိုင် {count} ခု တွေ့ရှိသည်',
   'stopSearch.busChipAria': 'YBS {number} လိုင်းကို ဖွင့်ရန်',
+  'stopSearch.showAll': 'အားလုံး',
+  'stopSearch.showLess': 'လျှော့ပြ',
 
   'map.streetsToggle': 'လမ်းအတိုင်း လိုက်ပြရန်',
   'map.streetsOn': 'လမ်းအတိုင်း လိုက်ပြနေသည်',

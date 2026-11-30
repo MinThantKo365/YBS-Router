@@ -113,6 +113,27 @@ if (typeof window !== 'undefined') {
 }
 
 const bottomPane = ref<'list' | 'search'>('list')
+const sheetCollapsed = ref(false)
+
+function handleTabClick(id: TabId): void {
+  if (activeTab.value === id) {
+    // Tapping the already-active tab hides/shows the content sheet (phones),
+    // giving the map the full screen.
+    sheetCollapsed.value = !sheetCollapsed.value
+    return
+  }
+  activeTab.value = id
+  sheetCollapsed.value = false
+}
+
+// Typing in the header search must show the filtered route list on phones,
+// even when another tab was open.
+watch(search, (value) => {
+  if (!isWide.value && value.trim().length > 0) {
+    activeTab.value = 'routes'
+    sheetCollapsed.value = false
+  }
+})
 const activePane = computed<'list' | 'search'>(() => {
   if (isWide.value) return bottomPane.value
   return activeTab.value === 'search' ? 'search' : 'list'
@@ -355,7 +376,7 @@ watch(
       :tracking="busMode"
     />
 
-    <main class="ybs-body">
+    <main class="ybs-body" :class="{ 'is-sheet-collapsed': sheetCollapsed }">
       <nav class="panel-tabs" :aria-label="t('tabs.label')" role="tablist">
         <button
           v-for="tab in tabItems"
@@ -365,7 +386,7 @@ watch(
           class="panel-tabs__btn"
           :class="{ 'is-active': activeTab === tab.id }"
           :aria-selected="activeTab === tab.id"
-          @click="activeTab = tab.id"
+          @click="handleTabClick(tab.id)"
         >
           <YbsIcon :name="tab.icon" :size="32" :stroke-width="2.4" />
           <span>{{ tab.label }}</span>
@@ -949,6 +970,21 @@ watch(
 
   .map-overlay p {
     font-size: 0.75rem;
+  }
+
+  /* Tap the active tab again → sheet hides and the map takes the screen. */
+  .ybs-body.is-sheet-collapsed {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'map'
+      'tabs';
+  }
+
+  .ybs-body.is-sheet-collapsed .area-selector,
+  .ybs-body.is-sheet-collapsed .area-stops,
+  .ybs-body.is-sheet-collapsed .area-info,
+  .ybs-body.is-sheet-collapsed .area-bus {
+    display: none !important;
   }
 }
 

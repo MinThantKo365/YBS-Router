@@ -17,6 +17,18 @@ const results = ref<StopMatch[]>([])
 const phase = ref<'idle' | 'building' | 'searching' | 'done'>('idle')
 const indexReady = ref(false)
 
+/** Results with many buses are collapsed; this tracks the expanded ones. */
+const CHIP_LIMIT = 12
+const expandedIds = ref<Record<string, boolean>>({})
+
+function visibleBuses(match: StopMatch): StopMatch['buses'] {
+  return expandedIds.value[match.id] ? match.buses : match.buses.slice(0, CHIP_LIMIT)
+}
+
+function toggleExpanded(id: string): void {
+  expandedIds.value = { ...expandedIds.value, [id]: !expandedIds.value[id] }
+}
+
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let searchToken = 0
 let disposed = false
@@ -164,7 +176,7 @@ onBeforeUnmount(() => {
             <p v-if="stopRoad(match)" class="stop-result__road">{{ stopRoad(match) }}</p>
             <div class="stop-result__chips">
               <button
-                v-for="bus in match.buses.slice(0, 14)"
+                v-for="bus in visibleBuses(match)"
                 :key="`${bus.routeId}-${bus.seq}`"
                 type="button"
                 class="stop-result__chip"
@@ -174,12 +186,19 @@ onBeforeUnmount(() => {
                 <YbsIcon name="bus" :size="12" />
                 <span>{{ bus.routeNumber }}</span>
               </button>
-              <span
-                v-if="match.buses.length > 14"
+              <button
+                v-if="match.buses.length > CHIP_LIMIT"
+                type="button"
                 class="stop-result__more"
+                :aria-expanded="Boolean(expandedIds[match.id])"
+                @click="toggleExpanded(match.id)"
               >
-                +{{ match.buses.length - 14 }}
-              </span>
+                <YbsIcon v-if="expandedIds[match.id]" name="x" :size="11" />
+                <span v-else>+{{ match.buses.length - CHIP_LIMIT }}</span>
+                <span class="stop-result__more-label">
+                  {{ expandedIds[match.id] ? t('stopSearch.showLess') : t('stopSearch.showAll') }}
+                </span>
+              </button>
             </div>
           </li>
         </ul>
@@ -447,10 +466,24 @@ onBeforeUnmount(() => {
 .stop-result__more {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   height: 26px;
-  padding: 0 8px;
+  padding: 0 10px;
+  border: 1px dashed var(--brand);
+  border-radius: 999px;
+  background: var(--brand-soft, rgba(14, 116, 144, 0.08));
+  color: var(--brand);
+  font: inherit;
   font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--ink-muted);
+  font-weight: 750;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.stop-result__more:hover {
+  background: var(--brand);
+  color: #fff;
 }
 </style>
