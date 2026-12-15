@@ -4,11 +4,14 @@ import YbsAppHeader from '@/components/YbsAppHeader.vue'
 import YbsBusSelector from '@/components/YbsBusSelector.vue'
 import YbsCurrentLocation from '@/components/YbsCurrentLocation.vue'
 import YbsIcon from '@/components/YbsIcon.vue'
+import YbsJourneyAlert from '@/components/YbsJourneyAlert.vue'
+import YbsJourneyPanel from '@/components/YbsJourneyPanel.vue'
 import YbsMap from '@/components/YbsMap.vue'
 import YbsRouteInfo from '@/components/YbsRouteInfo.vue'
 import YbsStopList from '@/components/YbsStopList.vue'
 import YbsStopSearch from '@/components/YbsStopSearch.vue'
 import { useBusLocation } from '@/composables/useBusLocation'
+import { useJourney } from '@/composables/useJourney'
 import { useLocale } from '@/composables/useLocale'
 import { useUserLocation } from '@/composables/useUserLocation'
 import { fetchStreetGeometry } from '@/services/osrmService'
@@ -21,12 +24,12 @@ import {
 import { normalizeRouteId, RouteDataError } from '@/services/ybsDataAdapter'
 import type { LatLngTuple, YbsRoute, YbsRouteSummary } from '@/types/ybs'
 
-type TabId = 'routes' | 'search' | 'stops' | 'info' | 'bus'
+type TabId = 'routes' | 'search' | 'stops' | 'info' | 'bus' | 'journey'
 
 interface TabItem {
   id: TabId
   label: string
-  icon: 'route' | 'search' | 'map-pin' | 'info' | 'bus'
+  icon: 'route' | 'search' | 'map-pin' | 'info' | 'bus' | 'navigation'
 }
 
 const { t, lang } = useLocale()
@@ -170,6 +173,8 @@ const {
   toggle: toggleUserLocation,
 } = useUserLocation()
 
+const journey = useJourney()
+
 const filteredRoutes = computed(() => {
   const tokens = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (tokens.length === 0) return routes.value
@@ -180,6 +185,7 @@ const tabItems = computed<TabItem[]>(() => [
   { id: 'routes', label: t('tabs.routes'), icon: 'route' },
   { id: 'search', label: t('tabs.search'), icon: 'search' },
   { id: 'stops', label: t('tabs.stops'), icon: 'map-pin' },
+  { id: 'journey', label: t('tabs.journey'), icon: 'navigation' },
   { id: 'info', label: t('tabs.info'), icon: 'info' },
   { id: 'bus', label: t('tabs.bus'), icon: 'bus' },
 ])
@@ -312,6 +318,40 @@ function handleMapStopSelection(seq: number): void {
   selectedStopSeq.value = seq
 }
 
+function handleJourneyDestination(stop: { seq: number }): void {
+  const sourceRouteId = route.value?.id ?? ''
+  // Look up the full stop object from the loaded route when possible.
+  const fullStop = route.value?.stops.find((item) => item.seq === stop.seq)
+  if (!fullStop) return
+  journey.setDestination(fullStop, sourceRouteId)
+  journey.searchOptions(userPosition.value)
+}
+
+function handleOpenLocation(): void {
+  focusUserRequest.value += 1
+  if (userStatus.value !== 'active') startUserLocation()
+}
+
+const journeyPanelVisible = ref(false)
+
+function handleOpenJourney(): void {
+  journeyPanelVisible.value = true
+  activeTab.value = 'journey'
+  if (!isWide.value) sheetCollapsed.value = false
+}
+
+function handlePickDestination(): void {
+  journey.beginDestinationSelection()
+  if (!isWide.value) {
+    // Phones: collapse the sheet so the map is tappable.
+    sheetCollapsed.value = true
+  }
+}
+
+function handleCancelDestination(): void {
+  journey.clearDestination()
+}
+
 function handleListStopSelection(seq: number): void {
   selectedStopSeq.value = seq
   mapRef.value?.focusStop(seq)
@@ -376,7 +416,14 @@ watch(
       :tracking="busMode"
     />
 
-    <main class="ybs-body" :class="{ 'is-sheet-collapsed': sheetCollapsed }">
+    <main
+      class="ybs-body"
+      :class="{
+        'is-sheet-collapsed': sheetCollapsed,
+        'has-journey':
+          journey.destination.value !== null || journeyPanelVisible,
+      }"
+    >
       <nav class="panel-tabs" :aria-label="t('tabs.label')" role="tablist">
         <button
           v-for="tab in tabItems"
@@ -411,14 +458,26 @@ watch(
           :user-position="mapUserPosition"
           :locating="locating"
           :focus-user-request="focusUserRequest"
+          :destination-stop="journey.destination.value?.stop ?? null"
+          :journey-position="journey.journeyPosition.value"
+          :journey-path="journey.journeyPath.value"
+          :selecting-destination="journey.selectingDestination.value"
+          :follow-journey="journey.isActive.value"
           :street-geometry="streetGeometry"
           :street-geometry-loading="streetGeometryLoading"
           :street-geometry-enabled="streetGeometryEnabled"
           :fullscreen="mapFullscreen"
           @select-stop="handleMapStopSelection"
+          @journey-destination="handleJourneyDestination"
+          @open-journey="handleOpenJourney"
           @locate-me="handleLocateFromMap"
           @toggle-streets="handleToggleStreets"
           @toggle-fullscreen="handleToggleFullscreen"
+        />
+
+        <YbsJourneyAlert
+          :alert="journey.alert.value"
+          @dismiss="journey.dismissAlert"
         />
 
         <div v-if="routeLoading" class="map-overlay" role="status">
@@ -502,6 +561,33 @@ watch(
         />
       </section>
 
+      <section class="area area-journey" :class="{ 'is-active': activeTab === 'journey' }">
+        <YbsJourneyPanel
+          :phase="journey.phase.value"
+          :destination="journey.destination.value"
+          :selecting-destination="journey.selectingDestination.value"
+          :options="journey.options.value"
+          :selected-option="journey.selectedOption.value"
+          :options-error="journey.optionsError.value"
+          :stops-view="journey.stopsView.value"
+          :alert="journey.alert.value"
+          :multiplier="journey.multiplier.value"
+          :user-status="userStatus"
+          :user-position="userPosition"
+          :locating="locating"
+          @open-location="handleOpenLocation"
+          @pick-destination="handlePickDestination"
+          @cancel-destination="handleCancelDestination"
+          @find-buses="journey.searchOptions(userPosition)"
+          @start="journey.startRide"
+          @pause="journey.pauseRide"
+          @resume="journey.resumeRide"
+          @restart="journey.restartRide"
+          @end="journey.endJourney"
+          @set-multiplier="journey.setMultiplier"
+        />
+      </section>
+
       <section class="area area-bus" :class="{ 'is-active': activeTab === 'bus' }">
         <YbsCurrentLocation
           :route="route"
@@ -555,9 +641,9 @@ watch(
   display: none;
   align-items: center;
   gap: 4px;
-  padding: 4px;
+  padding: 5px;
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: 999px;
   background: var(--surface);
   box-shadow: var(--shadow-card);
   overflow-x: auto;
@@ -578,7 +664,7 @@ watch(
   height: 34px;
   padding: 0 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
@@ -591,8 +677,9 @@ watch(
 }
 
 .panel-tabs__btn.is-active {
-  background: var(--brand);
+  background: linear-gradient(145deg, #12916f, var(--brand-strong));
   color: #fff;
+  box-shadow: 0 6px 14px -8px rgba(14, 122, 95, 0.9);
 }
 
 .panel-tabs__count {
@@ -769,10 +856,27 @@ watch(
     min-height: 0;
   }
 
+  /* Once a journey is planned, it takes over the bus panel slot. */
+  .area-journey {
+    grid-area: bus;
+    display: none;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .ybs-body.has-journey .area-journey {
+    display: flex;
+  }
+
+  .ybs-body.has-journey .area-bus {
+    display: none;
+  }
+
   .area-selector > *,
   .area-stops > *,
   .area-info > *,
-  .area-bus > * {
+  .area-bus > *,
+  .area-journey > * {
     flex: 1;
     min-height: 0;
   }
@@ -808,7 +912,8 @@ watch(
   .area-selector,
   .area-stops,
   .area-info,
-  .area-bus {
+  .area-bus,
+  .area-journey {
     grid-area: panel;
     display: none;
     min-height: 0;
@@ -818,7 +923,8 @@ watch(
 
   .area-selector.is-active,
   .area-info.is-active,
-  .area-bus.is-active {
+  .area-bus.is-active,
+  .area-journey.is-active {
     display: block;
   }
 
@@ -882,10 +988,10 @@ watch(
       background 0.18s ease,
       color 0.18s ease;
   }
-
   .panel-tabs__btn.is-active {
     background: transparent;
     color: var(--brand);
+    box-shadow: none;
   }
 
   .panel-tabs__btn.is-active .ybs-icon {
@@ -908,12 +1014,12 @@ watch(
     height: 15px;
     padding: 0 4px;
     font-size: 0.52rem;
-    background: var(--brand);
+    background: linear-gradient(145deg, #12916f, var(--brand-strong));
     color: #fff;
   }
 
   .panel-tabs__btn.is-active .panel-tabs__count {
-    background: var(--brand-strong, var(--brand));
+    background: linear-gradient(145deg, #12916f, var(--brand-strong));
   }
 
   .area-map {
@@ -927,7 +1033,8 @@ watch(
   .area-selector,
   .area-stops,
   .area-info,
-  .area-bus {
+  .area-bus,
+  .area-journey {
     grid-area: panel;
     display: none;
     min-height: 0;
@@ -939,7 +1046,8 @@ watch(
 
   .area-selector.is-active,
   .area-info.is-active,
-  .area-bus.is-active {
+  .area-bus.is-active,
+  .area-journey.is-active {
     display: block;
   }
 
@@ -983,7 +1091,8 @@ watch(
   .ybs-body.is-sheet-collapsed .area-selector,
   .ybs-body.is-sheet-collapsed .area-stops,
   .ybs-body.is-sheet-collapsed .area-info,
-  .ybs-body.is-sheet-collapsed .area-bus {
+  .ybs-body.is-sheet-collapsed .area-bus,
+  .ybs-body.is-sheet-collapsed .area-journey {
     display: none !important;
   }
 }
@@ -1015,7 +1124,8 @@ watch(
 .ybs-app.is-map-full .area-selector,
 .ybs-app.is-map-full .area-stops,
 .ybs-app.is-map-full .area-info,
-.ybs-app.is-map-full .area-bus {
+.ybs-app.is-map-full .area-bus,
+.ybs-app.is-map-full .area-journey {
   display: none !important;
 }
 </style>

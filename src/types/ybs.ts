@@ -113,3 +113,49 @@ export interface UserPosition {
   accuracyMeters: number | null
   timestamp: number
 }
+
+/* ---------- Live journey tracking ---------- */
+
+export type JourneyPhase =
+  | 'idle'
+  | 'planning'
+  | 'options'
+  | 'active'
+  | 'paused'
+  | 'arrived'
+  | 'error'
+
+export interface JourneyDestination {
+  stop: YbsStop
+  /** Route the stop was clicked on — used for display context only. */
+  sourceRouteId: string
+}
+
+/** One YBS bus that can take the rider from a boarding stop to the destination. */
+export interface JourneyOption {
+  routeId: string
+  routeNumber: string
+  variant: string
+  displayName: string
+  boardingStop: YbsStop
+  destinationStop: YbsStop
+  /** Straight-line distance from the user's fix to the boarding stop. */
+  boardingDistanceMeters: number | null
+  /** True when the rider has to walk to reach the boarding stop. */
+  walkToBoard: boolean
+  /** Number of stops ridden between boarding and destination (destination included). */
+  stopsBetween: number
+  /** Route distance boarding → destination, in metres. */
+  distanceMeters: number
+  /** True when no stop near the rider was found, so the ride starts at the route's first stop. */
+  fromRouteStart: boolean
+}
+
+export type JourneyAlertLevel = 'prepare' | 'final' | 'arrived'
+
+export interface JourneyAlert {
+  level: JourneyAlertLevel
+  destinationName: string
+  stopsRemaining: number
+  triggeredAt: number
+}

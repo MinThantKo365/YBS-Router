@@ -18,6 +18,16 @@ const props = defineProps<{
   userPosition: { lat: number; lng: number; accuracyMeters: number | null } | null
   locating: boolean
   focusUserRequest: number
+  /** Destination stop chosen for a live journey. */
+  destinationStop: YbsStop | null
+  /** Simulated passenger position (never the real GPS fix). */
+  journeyPosition: { lat: number; lng: number; heading: number } | null
+  /** Route path highlighted during the simulated ride. */
+  journeyPath: LatLngTuple[] | null
+  /** True while the next map tap should set the journey destination. */
+  selectingDestination: boolean
+  /** Keep the map centred on the simulated passenger. */
+  followJourney: boolean
   /** Road-routed polyline returned by OSRM, used in place of straight lines. */
   streetGeometry: LatLngTuple[] | null
   /** Whether the OSRM fetch is still in progress. */
@@ -30,7 +40,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'select-stop': [seq: number, source: 'map' | 'list']
+  'journey-destination': [stop: YbsStop]
   'locate-me': []
+  'open-journey': []
   'toggle-streets': []
   'toggle-fullscreen': []
 }>()
@@ -47,6 +59,10 @@ const ARROW_SVG =
   '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>'
 const USER_SVG =
   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 21c3.5-3.6 7-6.7 7-10.5a7 7 0 1 0-14 0C5 14.3 8.5 17.4 12 21Z"/></svg>'
+const DEST_SVG =
+  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>'
+const RIDER_SVG =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
 
 const POPUP_OPTIONS: L.PopupOptions = {
   className: 'ybs-popup',
@@ -66,6 +82,7 @@ let routeLayer: L.LayerGroup | null = null
 let stopLayer: L.LayerGroup | null = null
 let busLayer: L.LayerGroup | null = null
 let userLayer: L.LayerGroup | null = null
+let journeyLayer: L.LayerGroup | null = null
 let resizeObserver: ResizeObserver | null = null
 
 const stopMarkers = new Map<number, L.Marker | L.CircleMarker>()
@@ -73,6 +90,9 @@ let busMarker: L.Marker | null = null
 let busAccuracyCircle: L.Circle | null = null
 let userMarker: L.Marker | null = null
 let userAccuracyCircle: L.Circle | null = null
+let destinationMarker: L.Marker | null = null
+let journeyMarker: L.Marker | null = null
+let journeyPathLine: L.Polyline | null = null
 let fittedRouteId: string | null = null
 let appliedFocusToken = 0
 let streetStatusChip: L.Marker | null = null
@@ -135,6 +155,26 @@ function userIcon(): L.DivIcon {
     iconSize: [34, 34],
     iconAnchor: [17, 17],
     popupAnchor: [0, -16],
+  })
+}
+
+function destinationIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'ybs-destination-icon',
+    html: `<div class="map-destination"><span class="map-destination__pulse"></span><span class="map-destination__flag">${DEST_SVG}</span></div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    popupAnchor: [0, -18],
+  })
+}
+
+function riderIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'ybs-rider-icon',
+    html: `<div class="map-rider"><span class="map-rider__pulse"></span><span class="map-rider__dot">${RIDER_SVG}</span></div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+    popupAnchor: [0, -18],
   })
 }
 
@@ -348,6 +388,10 @@ function renderRoute(): void {
       opacity: 1,
     })
     marker.on('click', () => {
+      if (props.selectingDestination) {
+        emit('journey-destination', stop)
+        return
+      }
       emit('select-stop', stop.seq, 'map')
     })
     marker.addTo(stopLayer)
@@ -511,6 +555,105 @@ function renderUser(): void {
   }
 }
 
+function destinationPopupHtml(stop: YbsStop): string {
+  const primary = primaryName(stop)
+  const secondary = stopSecondaryName(stop, lang.value)
+  return `
+    <div class="popup">
+      <div class="popup__head">
+        <span class="popup__badge popup__badge--dest">${DEST_SVG}</span>
+        <div class="popup__titles">
+          <p class="popup__title" lang="${lang.value}">${escapeHtml(primary)}</p>
+          ${
+            secondary
+              ? `<p class="popup__alt" lang="${lang.value === 'my' ? 'en' : 'my'}">${escapeHtml(secondary)}</p>`
+              : ''
+          }
+        </div>
+      </div>
+      <p class="popup__meta">${escapeHtml(t('journey.destination'))}</p>
+      <p class="popup__coords">${formatCoord(stop.lat)}, ${formatCoord(stop.lng)}</p>
+    </div>
+  `
+}
+
+function renderDestination(): void {
+  if (!map || !journeyLayer) return
+
+  const stop = props.destinationStop
+  if (!stop) {
+    destinationMarker?.remove()
+    destinationMarker = null
+    return
+  }
+
+  const latlng: L.LatLngExpression = [stop.lat, stop.lng]
+  if (!destinationMarker) {
+    destinationMarker = L.marker(latlng, {
+      icon: destinationIcon(),
+      zIndexOffset: 1250,
+      riseOnHover: true,
+      keyboard: false,
+      title: t('journey.destination'),
+    })
+    destinationMarker.bindPopup(destinationPopupHtml(stop), POPUP_OPTIONS)
+    destinationMarker.addTo(journeyLayer)
+  } else {
+    destinationMarker.setLatLng(latlng)
+    destinationMarker.setPopupContent(destinationPopupHtml(stop))
+  }
+}
+
+function renderJourney(): void {
+  if (!map || !journeyLayer) return
+
+  const path = props.journeyPath
+  if (!path || path.length < 2) {
+    journeyPathLine?.remove()
+    journeyPathLine = null
+  } else {
+    const latlngs = path.map(([lat, lng]) => L.latLng(lat, lng))
+    if (!journeyPathLine) {
+      journeyPathLine = L.polyline(latlngs, {
+        color: '#7c3aed',
+        weight: 7,
+        opacity: 0.55,
+        lineCap: 'round',
+        lineJoin: 'round',
+        dashArray: '1 10',
+        interactive: false,
+      })
+      journeyPathLine.addTo(journeyLayer)
+    } else {
+      journeyPathLine.setLatLngs(latlngs)
+    }
+  }
+
+  const position = props.journeyPosition
+  if (!position) {
+    journeyMarker?.remove()
+    journeyMarker = null
+    return
+  }
+
+  const latlng: L.LatLngExpression = [position.lat, position.lng]
+  if (!journeyMarker) {
+    journeyMarker = L.marker(latlng, {
+      icon: riderIcon(),
+      zIndexOffset: 1300,
+      keyboard: false,
+      title: t('journey.title'),
+    })
+    journeyMarker.addTo(journeyLayer)
+  } else {
+    journeyMarker.setLatLng(latlng)
+  }
+
+  if (props.followJourney && journeyMarker) {
+    map.panTo(latlng, { animate: true, duration: 0.45 })
+  }
+}
+
 function maybeFocusUser(): void {
   if (!map || !props.userPosition) return
   if (props.focusUserRequest <= appliedFocusToken) return
@@ -558,6 +701,10 @@ onMounted(() => {
   stopLayer = L.layerGroup().addTo(map)
   busLayer = L.layerGroup().addTo(map)
   userLayer = L.layerGroup().addTo(map)
+  journeyLayer = L.layerGroup().addTo(map)
+
+  renderDestination()
+  renderJourney()
 
   resizeObserver = new ResizeObserver(() => {
     map?.invalidateSize()
@@ -577,6 +724,9 @@ onBeforeUnmount(() => {
   busAccuracyCircle = null
   userMarker = null
   userAccuracyCircle = null
+  destinationMarker = null
+  journeyMarker = null
+  journeyPathLine = null
   streetStatusChip?.remove()
   streetStatusChip = null
   map?.remove()
@@ -585,6 +735,7 @@ onBeforeUnmount(() => {
   stopLayer = null
   busLayer = null
   userLayer = null
+  journeyLayer = null
 })
 
 watch(
@@ -627,6 +778,24 @@ watch(
   },
 )
 watch(
+  () => props.destinationStop,
+  () => {
+    renderDestination()
+  },
+)
+watch(
+  () => [props.journeyPosition, props.journeyPath, props.followJourney] as const,
+  () => {
+    renderJourney()
+  },
+)
+watch(
+  () => lang,
+  () => {
+    if (props.destinationStop) renderDestination()
+  },
+)
+watch(
   () => props.focusUserRequest,
   () => {
     maybeFocusUser()
@@ -650,7 +819,13 @@ defineExpose({ focusStop, fitRoute })
 
 <template>
   <div class="map-shell">
-    <div ref="mapEl" class="map-canvas" role="application" aria-label="YBS route map" />
+    <div
+      ref="mapEl"
+      class="map-canvas"
+      :class="{ 'is-picking': selectingDestination }"
+      role="application"
+      aria-label="YBS route map"
+    />
 
     <div class="map-actions">
       <button
@@ -674,6 +849,16 @@ defineExpose({ focusStop, fitRoute })
         <span v-if="locating" class="spinner spinner--sm" />
         <YbsIcon v-else name="crosshair" :size="19" />
         <span>{{ t('map.myLocation') }}</span>
+      </button>
+      <button
+        type="button"
+        class="map-btn"
+        :title="t('tabs.journey')"
+        :aria-label="t('tabs.journey')"
+        @click="emit('open-journey')"
+      >
+        <YbsIcon name="navigation" :size="19" />
+        <span>{{ t('tabs.journey') }}</span>
       </button>
       <button
         type="button"
@@ -737,6 +922,11 @@ defineExpose({ focusStop, fitRoute })
       </ul>
     </div>
 
+    <div v-if="selectingDestination" class="map-destination-hint" role="status">
+      <YbsIcon name="map-pin" :size="14" />
+      <span>{{ t('journey.pickDestination') }}</span>
+    </div>
+
     <p v-if="tileFailed" class="map-notice">
       <YbsIcon name="alert-triangle" :size="14" />
       {{ t('map.tileError') }}
@@ -785,7 +975,7 @@ defineExpose({ focusStop, fitRoute })
   height: 42px;
   padding: 0 14px;
   border: 1px solid rgba(11, 28, 38, 0.08);
-  border-radius: 12px;
+  border-radius: 999px;
   background: rgba(255, 255, 255, 0.94);
   color: var(--ink);
   font: inherit;
@@ -797,6 +987,12 @@ defineExpose({ focusStop, fitRoute })
   transition:
     background 0.15s ease,
     transform 0.15s ease;
+}
+
+.map-btn.is-on {
+  border-color: rgba(14, 122, 95, 0.35);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
 }
 
 .map-btn:hover:not(:disabled) {
@@ -1053,9 +1249,100 @@ defineExpose({ focusStop, fitRoute })
 .map-shell :deep(.ybs-terminal-icon),
 .map-shell :deep(.ybs-bus-icon),
 .map-shell :deep(.ybs-user-icon),
-.map-shell :deep(.ybs-arrow-icon) {
+.map-shell :deep(.ybs-arrow-icon),
+.map-shell :deep(.ybs-destination-icon),
+.map-shell :deep(.ybs-rider-icon) {
   background: transparent;
   border: 0;
+}
+
+.map-shell :deep(.map-destination) {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+}
+
+.map-shell :deep(.map-destination__pulse) {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: rgba(225, 29, 72, 0.32);
+  animation: user-pulse 2s ease-out infinite;
+}
+
+.map-shell :deep(.map-destination__flag) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #fb7185, #be123c);
+  color: #fff;
+  box-shadow: 0 5px 14px -6px rgba(11, 28, 38, 0.7);
+}
+
+.map-shell :deep(.map-rider) {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+}
+
+.map-shell :deep(.map-rider__pulse) {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: rgba(124, 58, 237, 0.32);
+  animation: user-pulse 2s ease-out infinite;
+}
+
+.map-shell :deep(.map-rider__dot) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #a78bfa, #7c3aed);
+  color: #fff;
+  box-shadow: 0 5px 14px -6px rgba(11, 28, 38, 0.7);
+}
+
+.map-shell :deep(.popup__badge--dest) {
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+.map-destination-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 940;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: rgba(11, 28, 38, 0.92);
+  color: #f2fbf9;
+  font-size: 0.74rem;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 10px 26px -14px rgba(4, 20, 28, 0.8);
+}
+
+.map-canvas.is-picking {
+  cursor: crosshair;
 }
 
 .map-shell :deep(.map-terminal) {
@@ -1352,7 +1639,7 @@ defineExpose({ focusStop, fitRoute })
     height: 42px;
     padding: 0;
     justify-content: center;
-    border-radius: 13px;
+    border-radius: 999px;
   }
 
   .map-btn span:not(.spinner) {

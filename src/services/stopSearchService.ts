@@ -268,6 +268,45 @@ export async function searchStops(
   return matches.slice(0, limit).map((entry) => entry.match)
 }
 
+/**
+ * Exact name lookup used by journey planning: finds the index entry whose
+ * English or Myanmar stop name matches the given stop. Returns matches
+ * sorted with the best (name-exact) entry first.
+ */
+export async function findStopsByName(
+  stop: { nameEn: string; nameMy: string },
+): Promise<StopMatch[]> {
+  const payload = await ensureIndex()
+  const en = normaliseText(stop.nameEn)
+  const mm = normaliseText(stop.nameMy)
+  if (!en && !mm) return []
+
+  const results: StopMatch[] = []
+  for (const entry of payload.entries) {
+    const entryEn = normaliseText(entry.nameEn)
+    const entryMm = normaliseText(entry.nameMy)
+    const exact =
+      (en !== '' && entryEn === en) || (mm !== '' && entryMm === mm)
+    if (!exact) continue
+
+    results.push({
+      id: entry.id,
+      nameEn: entry.nameEn,
+      nameMy: entry.nameMy,
+      road: entry.road,
+      lat: entry.lat,
+      lng: entry.lng,
+      buses: entry.buses
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(a.routeNumber) - Number(b.routeNumber) || a.seq - b.seq,
+        ),
+    })
+  }
+  return results
+}
+
 export interface StopQuickMatch {
   match: StopMatch
   coordinate: LatLngTuple

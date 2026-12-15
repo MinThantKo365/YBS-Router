@@ -123,8 +123,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   padding: 13px 22px;
   color: #eaf6f3;
   background:
-    radial-gradient(900px 220px at 12% -60%, rgba(45, 212, 191, 0.35), transparent 70%),
-    linear-gradient(120deg, #081e29 0%, #0b3040 55%, #0d4a4a 100%);
+    radial-gradient(900px 240px at 10% -70%, rgba(52, 211, 153, 0.4), transparent 70%),
+    radial-gradient(700px 220px at 88% 130%, rgba(45, 212, 191, 0.22), transparent 70%),
+    linear-gradient(120deg, #071f1a 0%, #0a3a30 55%, #0d5245 100%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 10px 30px -22px rgba(4, 20, 28, 0.9);
   z-index: 20;
@@ -142,10 +143,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: 16px;
   color: #06231f;
-  background: linear-gradient(145deg, #5eead4, #14b8a6);
-  box-shadow: 0 6px 18px -8px rgba(45, 212, 191, 0.9);
+  background: linear-gradient(145deg, #6ef0c8, #10b981);
+  box-shadow:
+    0 6px 18px -8px rgba(52, 211, 153, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   flex: none;
 }
 
@@ -192,9 +195,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 }
 
 .search:focus-within {
-  border-color: rgba(94, 234, 212, 0.75);
+  border-color: rgba(110, 240, 200, 0.75);
   background: rgba(255, 255, 255, 0.14);
-  box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.14);
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.16);
 }
 
 .search__icon {
@@ -261,7 +264,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 }
 
 .tracking-pill {
-  display: inline-flex;
+display: none;
+  /* display: inline-flex; */
   align-items: center;
   gap: 7px;
   height: 30px;
@@ -298,8 +302,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   display: flex;
   padding: 3px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 11px;
-  background: rgba(4, 20, 28, 0.32);
+  border-radius: 999px;
+  background: rgba(4, 20, 18, 0.35);
 }
 
 .lang-switch__btn {
@@ -307,7 +311,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   color: rgba(234, 246, 243, 0.68);
   background: transparent;
   font: inherit;
@@ -331,9 +335,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 }
 
 .lang-switch__btn.is-active {
-  color: #06231f;
-  background: linear-gradient(145deg, #7ff0dc, #2dd4bf);
-  box-shadow: 0 3px 10px -4px rgba(45, 212, 191, 0.8);
+  color: #052e22;
+  background: linear-gradient(145deg, #8ef5d4, #34d399);
+  box-shadow: 0 3px 10px -4px rgba(52, 211, 153, 0.8);
 }
 
 @keyframes header-pulse {
