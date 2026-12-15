@@ -47,10 +47,10 @@ export async function findJourneyOptions(
       }
       if (!route) continue
 
-      // Find this route's version of the destination stop: prefer the
-      // indexed position, then the same name, then the closest coordinate.
+      // Find this route's version of the destination stop by name. Routes
+      // may list the same name twice (round trips); always take the first
+      // occurrence so boarding always precedes the destination.
       const destinationStop: YbsStop | null =
-        route.stops.find((stop) => stop.seq === bus.seq) ??
         route.stops.find((stop) => nameKey(stop) === nameKey(destination)) ??
         route.stops.reduce<{ stop: YbsStop; meters: number } | null>(
           (best, stop) => {
@@ -66,7 +66,14 @@ export async function findJourneyOptions(
       // Boarding candidates: stops before the destination in travel order
       // that are near the rider's fix. Without a GPS fix every earlier stop
       // is a candidate and the closest one wins.
-      const before = route.stops.filter((stop) => stop.seq < destinationStop.seq)
+      const before = route.stops.filter((stop) => {
+        if (stop.seq >= destinationStop.seq) return false
+        // Round-trip routes list the same stop name twice (out and back).
+        // Never board at a stop with the destination's name — that would be
+        // a zero-stop journey.
+        if (nameKey(stop) === nameKey(destinationStop)) return false
+        return true
+      })
       if (before.length === 0) continue
 
       const withDistance = userPosition

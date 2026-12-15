@@ -1,4 +1,5 @@
 import type { LatLngTuple } from '@/types/ybs'
+import { haversineMeters } from './geoService'
 import { loadRoute, listDataFiles } from './ybsRouteService'
 
 /**
@@ -305,6 +306,47 @@ export async function findStopsByName(
     })
   }
   return results
+}
+
+/**
+ * Stops (by name) within `radiusMeters` of a point, nearest first.
+ * Uses the index's representative coordinate for each stop name.
+ */
+export interface NearbyStopEntry {
+  match: StopMatch
+  meters: number
+}
+
+export async function findNearbyStops(
+  point: { lat: number; lng: number },
+  radiusMeters: number,
+  limit = 12,
+): Promise<NearbyStopEntry[]> {
+  const payload = await ensureIndex()
+  const results: NearbyStopEntry[] = []
+  for (const entry of payload.entries) {
+    const meters = haversineMeters(point, { lat: entry.lat, lng: entry.lng })
+    if (meters > radiusMeters) continue
+    results.push({
+      meters,
+      match: {
+        id: entry.id,
+        nameEn: entry.nameEn,
+        nameMy: entry.nameMy,
+        road: entry.road,
+        lat: entry.lat,
+        lng: entry.lng,
+        buses: entry.buses
+          .slice()
+          .sort(
+            (a, b) =>
+              Number(a.routeNumber) - Number(b.routeNumber) || a.seq - b.seq,
+          ),
+      },
+    })
+  }
+  results.sort((a, b) => a.meters - b.meters)
+  return results.slice(0, limit)
 }
 
 export interface StopQuickMatch {

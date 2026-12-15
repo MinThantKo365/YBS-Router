@@ -20,6 +20,7 @@ interface JourneyStopsView {
   remaining: number
   distanceRemainingMeters: number | null
   progress: number
+  offRoute: boolean
 }
 
 const props = defineProps<{
@@ -31,10 +32,11 @@ const props = defineProps<{
   optionsError: string | null
   stopsView: JourneyStopsView | null
   alert: JourneyAlert | null
-  multiplier?: number
   userStatus: UserLocationStatus
   userPosition: UserPosition | null
   locating: boolean
+  /** Stops within the rider's radius (shown in the popup). */
+  nearbyCount?: number
 }>()
 
 const emit = defineEmits<{
@@ -42,15 +44,11 @@ const emit = defineEmits<{
   'pick-destination': []
   'cancel-destination': []
   'find-buses': []
-  start: [option: JourneyOption]
+  start: [option: JourneyOption, simulate?: boolean]
   pause: []
   resume: []
-  restart: []
   end: []
-  'set-multiplier': [value: number]
 }>()
-
-const SPEED_OPTIONS = [10, 30, 100]
 
 const { t, lang } = useLocale()
 
@@ -105,8 +103,6 @@ const riding = computed(
   () => props.phase === 'active' || props.phase === 'paused' || props.phase === 'arrived',
 )
 
-const activeSpeed = computed(() => props.multiplier ?? 30)
-
 function stopsLabel(count: number): string {
   return count === 1 ? t('journey.oneStopBetween') : t('journey.stopsBetween', { count })
 }
@@ -133,8 +129,8 @@ function walkLabel(option: JourneyOption): string {
       </div>
     </header>
 
-    <!-- 1. My location -->
-    <div class="step">
+    <!-- 1. Open My Location — nearby stops pop up automatically. -->
+    <div class="step" :class="{ 'is-done': hasLocation }">
       <div class="step__head">
         <span class="step__num">1</span>
         <strong>{{ t('bus.userLocation') }}</strong>
@@ -152,13 +148,15 @@ function walkLabel(option: JourneyOption): string {
       <p v-if="locationHint" class="step__hint step__hint--warn">{{ locationHint }}</p>
       <p v-else-if="hasLocation" class="step__hint step__hint--ok">
         <YbsIcon name="check" :size="12" />
+        {{ (nearbyCount ?? 0) > 0 ? t('journey.nearbyCount', { count: nearbyCount ?? 0 }) : '' }}
         {{ userPosition?.accuracyMeters != null
           ? t('bus.accuracy', { value: `${Math.round(userPosition.accuracyMeters)} m` })
           : '' }}
       </p>
+      <p v-else class="step__hint">{{ t('journey.locationFirstHint') }}</p>
     </div>
 
-    <!-- 2. Destination -->
+    <!-- 2. Destination — pick from the popup, or tap a stop on the map. -->
     <div class="step" :class="{ 'is-done': destination }">
       <div class="step__head">
         <span class="step__num">2</span>
@@ -195,7 +193,7 @@ function walkLabel(option: JourneyOption): string {
           <YbsIcon name="map-pin" :size="13" />
           {{ t('journey.destination') }}
         </button>
-        <p class="step__hint">{{ t('journey.idle') }}</p>
+        <p class="step__hint">{{ t('journey.destinationHint') }}</p>
       </template>
     </div>
 
@@ -260,14 +258,23 @@ function walkLabel(option: JourneyOption): string {
             {{ t('journey.fromStart') }}
           </p>
 
-          <button
-            type="button"
-            class="btn btn--primary btn--sm option__start"
-            @click="emit('start', option)"
-          >
-            <YbsIcon name="play" :size="12" />
-            {{ t('journey.start') }}
-          </button>
+          <div class="option__actions">
+            <button
+              type="button"
+              class="btn btn--ghost btn--xs option__simulate"
+              @click="emit('start', option, true)"
+            >
+              {{ t('journey.simulateTest') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm option__start"
+              @click="emit('start', option)"
+            >
+              <YbsIcon name="play" :size="12" />
+              {{ t('journey.start') }}
+            </button>
+          </div>
         </li>
       </ul>
     </div>
@@ -279,19 +286,24 @@ function walkLabel(option: JourneyOption): string {
           <YbsIcon name="bus" :size="16" />
           YBS {{ selectedOption.routeNumber }}
         </span>
-        <span class="status-pill" :class="phase === 'paused' ? 'status-pill--paused' : 'status-pill--simulated'">
+        <span class="status-pill" :class="phase === 'paused' ? 'status-pill--paused' : 'status-pill--live'">
           <span class="status-pill__dot" />
           {{
             phase === 'arrived'
               ? t('journey.arrivedTitle')
               : phase === 'paused'
                 ? t('bus.status.paused')
-                : t('bus.status.simulated')
+                : t('journey.liveTracking')
           }}
         </span>
       </div>
 
-      <p class="ride__note">{{ t('journey.simNote') }}</p>
+      <p class="ride__note">{{ t('journey.realGpsNote') }}</p>
+
+      <p v-if="stopsView?.offRoute && phase === 'active'" class="ride__offroute">
+        <YbsIcon name="alert-triangle" :size="13" />
+        {{ t('journey.offRoute') }}
+      </p>
 
       <div class="ride-grid">
         <div class="ride-cell">
@@ -341,22 +353,6 @@ function walkLabel(option: JourneyOption): string {
         </div>
       </div>
 
-      <div class="ride-speed">
-        <span class="ride-cell__label">{{ t('bus.speed') }}</span>
-        <div class="ride-speed__options" role="group" :aria-label="t('bus.speed')">
-          <button
-            v-for="speed in SPEED_OPTIONS"
-            :key="speed"
-            type="button"
-            class="ride-speed__btn"
-            :class="{ 'is-active': speed === activeSpeed }"
-            @click="emit('set-multiplier', speed)"
-          >
-            {{ t('bus.speedOption', { value: speed }) }}
-          </button>
-        </div>
-      </div>
-
       <div class="ride-controls">
         <button
           v-if="phase === 'active'"
@@ -377,14 +373,7 @@ function walkLabel(option: JourneyOption): string {
           {{ t('journey.resume') }}
         </button>
         <button
-          type="button"
-          class="btn btn--ghost btn--sm"
-          @click="emit('restart')"
-        >
-          <YbsIcon name="refresh" :size="13" />
-          {{ t('journey.restart') }}
-        </button>
-        <button
+          v-if="phase !== 'arrived'"
           type="button"
           class="btn btn--ghost btn--sm btn--danger"
           @click="emit('end')"
@@ -653,6 +642,17 @@ function walkLabel(option: JourneyOption): string {
   align-self: flex-end;
 }
 
+.option__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.option__simulate {
+  font-size: 0.66rem;
+}
+
 /* ---------- Ride panel ---------- */
 
 .ride {
@@ -687,6 +687,20 @@ function walkLabel(option: JourneyOption): string {
   font-size: 0.68rem;
   line-height: 1.5;
   color: var(--ink-soft);
+}
+
+.ride__offroute {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.7rem;
+  font-weight: 650;
+  line-height: 1.5;
 }
 
 .ride-grid {
@@ -729,43 +743,71 @@ function walkLabel(option: JourneyOption): string {
   color: var(--brand-strong);
 }
 
-.ride-speed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.ride-speed__options {
-  display: flex;
-  gap: 4px;
-}
-
-.ride-speed__btn {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--ink-soft);
-  font: inherit;
-  font-size: 0.7rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.ride-speed__btn.is-active {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: #fff;
-}
-
 .ride-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* ---------- Status pill (journey) ---------- */
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
+  font-size: 0.66rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-pill__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.status-pill--live {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.status-pill--live .status-pill__dot {
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+  animation: journey-pill-pulse 2s ease-out infinite;
+}
+
+.status-pill--paused {
+  background: var(--accent-soft);
+  color: #92400e;
+}
+
+.status-pill--paused .status-pill__dot {
+  background: #f59e0b;
+}
+
+@keyframes journey-pill-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-pill--live .status-pill__dot {
+    animation: none;
+  }
 }
 
 .btn--danger {

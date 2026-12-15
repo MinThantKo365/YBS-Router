@@ -20,14 +20,20 @@ const props = defineProps<{
   focusUserRequest: number
   /** Destination stop chosen for a live journey. */
   destinationStop: YbsStop | null
-  /** Simulated passenger position (never the real GPS fix). */
-  journeyPosition: { lat: number; lng: number; heading: number } | null
+  /** Rider position during an active journey (real GPS fix). */
+  journeyPosition: { lat: number; lng: number; accuracyMeters?: number | null } | null
   /** Route path highlighted during the simulated ride. */
   journeyPath: LatLngTuple[] | null
   /** True while the next map tap should set the journey destination. */
   selectingDestination: boolean
   /** Keep the map centred on the simulated passenger. */
   followJourney: boolean
+  /** Full-screen Google-Maps-style navigation mode. */
+  navigationMode: boolean
+  /** Walking leg: from the rider's position to the boarding stop. */
+  walkPath: LatLngTuple[] | null
+  /** Increment to re-center the camera after a manual drag. */
+  recenterRequest: number
   /** Road-routed polyline returned by OSRM, used in place of straight lines. */
   streetGeometry: LatLngTuple[] | null
   /** Whether the OSRM fetch is still in progress. */
@@ -649,9 +655,85 @@ function renderJourney(): void {
     journeyMarker.setLatLng(latlng)
   }
 
-  if (props.followJourney && journeyMarker) {
+  if (props.followJourney && journeyMarker && !props.navigationMode) {
     map.panTo(latlng, { animate: true, duration: 0.45 })
   }
+
+  renderWalkPath()
+}
+
+let walkPathLine: L.Polyline | null = null
+
+function renderWalkPath(): void {
+  if (!map || !journeyLayer) return
+
+  const walk = props.navigationMode ? props.walkPath : null
+  if (!walk || walk.length < 2) {
+    walkPathLine?.remove()
+    walkPathLine = null
+    return
+  }
+
+  const latlngs = walk.map(([lat, lng]) => L.latLng(lat, lng))
+  if (!walkPathLine) {
+    walkPathLine = L.polyline(latlngs, {
+      color: '#2563eb',
+      weight: 5,
+      opacity: 0.75,
+      lineCap: 'round',
+      lineJoin: 'round',
+      dashArray: '8 10',
+      interactive: false,
+    })
+    walkPathLine.addTo(journeyLayer)
+  } else {
+    walkPathLine.setLatLngs(latlngs)
+  }
+}
+
+/* ---------- Navigation camera: follow, drag-to-disengage, recenter ---------- */
+
+let navigationFollow = true
+let appliedRecenterToken = 0
+
+function navigationCenterOffset(): L.Point {
+  // Keep the rider in the lower third so more route is visible ahead.
+  if (!map) return L.point(0, 0)
+  const size = map.getSize()
+  return L.point(0, Math.round(size.y * 0.18))
+}
+
+/**
+ * Leaflet has no panTo offset, so shift the centre down-screen: the target
+ * latlng ends up lower in the viewport, revealing more of the route ahead.
+ */
+function centerWithOffset(target: L.LatLng): L.LatLng {
+  if (!map) return target
+  const offset = navigationCenterOffset()
+  if (offset.y === 0) return target
+  // Convert the pixel offset to degrees at the current zoom level.
+  const zoom = map.getZoom()
+  const worldSize = 256 * 2 ** zoom
+  const degPerPx = 360 / worldSize
+  return L.latLng(
+    target.lat - offset.y * degPerPx,
+    target.lng + offset.x * degPerPx,
+  )
+}
+
+function followNavigation(): void {
+  if (!map || !props.navigationMode || !navigationFollow) return
+  const pos = props.journeyPosition ?? props.userPosition
+  if (!pos) return
+  map.setView(centerWithOffset(L.latLng(pos.lat, pos.lng)), map.getZoom(), {
+    animate: true,
+    duration: 0.6,
+  })
+}
+
+function handleRecenter(): void {
+  navigationFollow = true
+  followNavigation()
 }
 
 function maybeFocusUser(): void {
@@ -693,6 +775,11 @@ onMounted(() => {
   map.attributionControl.addAttribution(
     'Route data: <a href="https://github.com/hidecard/YBS-Bus-Data" target="_blank" rel="noopener">YBS-Bus-Data</a>',
   )
+
+  map.on('dragstart', () => {
+    // Manual map movement temporarily disengages navigation following.
+    navigationFollow = false
+  })
 
   L.control.zoom({ position: 'bottomright' }).addTo(map)
   L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 120 }).addTo(map)
@@ -784,9 +871,30 @@ watch(
   },
 )
 watch(
-  () => [props.journeyPosition, props.journeyPath, props.followJourney] as const,
+  () => [props.journeyPosition, props.journeyPath, props.followJourney, props.walkPath] as const,
   () => {
     renderJourney()
+    if (props.navigationMode) followNavigation()
+  },
+)
+watch(
+  () => props.navigationMode,
+  (on) => {
+    if (on) {
+      navigationFollow = true
+      // Zoom in a little for a navigation view, then follow.
+      map?.setZoom(Math.max(map.getZoom(), 16))
+      followNavigation()
+    } else {
+      walkPathLine?.remove()
+      walkPathLine = null
+    }
+  },
+)
+watch(
+  () => props.recenterRequest,
+  () => {
+    handleRecenter()
   },
 )
 watch(

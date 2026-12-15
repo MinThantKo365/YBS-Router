@@ -6,6 +6,10 @@ import YbsCurrentLocation from '@/components/YbsCurrentLocation.vue'
 import YbsIcon from '@/components/YbsIcon.vue'
 import YbsJourneyAlert from '@/components/YbsJourneyAlert.vue'
 import YbsJourneyPanel from '@/components/YbsJourneyPanel.vue'
+import YbsNearbyStops from '@/components/YbsNearbyStops.vue'
+import YbsNavigationView from '@/components/YbsNavigationView.vue'
+import { useNavigation } from '@/composables/useNavigation'
+import type { NearbyStopEntry } from '@/services/stopSearchService'
 import YbsMap from '@/components/YbsMap.vue'
 import YbsRouteInfo from '@/components/YbsRouteInfo.vue'
 import YbsStopList from '@/components/YbsStopList.vue'
@@ -174,6 +178,7 @@ const {
 } = useUserLocation()
 
 const journey = useJourney()
+const navigation = useNavigation()
 
 const filteredRoutes = computed(() => {
   const tokens = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -327,10 +332,38 @@ function handleJourneyDestination(stop: { seq: number }): void {
   journey.searchOptions(userPosition.value)
 }
 
+/** Destination picked from the "stops near you" popup. */
+function handleNearbyPick(entry: NearbyStopEntry): void {
+  const firstBus = entry.match.buses[0]
+  journey.setDestinationFromMatch(
+    entry,
+    firstBus?.routeId ?? '',
+    firstBus?.seq ?? 1,
+  )
+  journey.searchOptions(userPosition.value)
+}
+
 function handleOpenLocation(): void {
   focusUserRequest.value += 1
   if (userStatus.value !== 'active') startUserLocation()
 }
+
+// When the rider turns GPS on (or moves), refresh the nearby-stop popup,
+// re-find buses from the new location, and feed the active journey.
+watch(
+  () => userPosition.value,
+  (position) => {
+    if (!position) return
+    void journey.refreshNearbyStops(position)
+    journey.updatePosition(position)
+    if (navigation.state.value.active) {
+      navigation.pushRealPosition({ lat: position.lat, lng: position.lng })
+    }
+    if (journey.destination.value) {
+      journey.searchOptions(position)
+    }
+  },
+)
 
 const journeyPanelVisible = ref(false)
 
@@ -351,6 +384,67 @@ function handlePickDestination(): void {
 function handleCancelDestination(): void {
   journey.clearDestination()
 }
+
+/* ---------- Google-Maps-style navigation ---------- */
+
+const recenterRequest = ref(0)
+
+/** Start navigation (real GPS or simulator) from a chosen bus option. */
+async function handleStartNavigation(
+  option: import('@/types/ybs').JourneyOption,
+  simulate = false,
+): Promise<void> {
+  let loadedRoute = route.value && route.value.id === option.routeId ? route.value : null
+  if (!loadedRoute) {
+    try {
+      loadedRoute = await loadRoute(option.routeId)
+    } catch {
+      return
+    }
+  }
+
+  navigation.end()
+  if (simulate) {
+    navigation.startSimulator(option, loadedRoute)
+  } else {
+    const pos = userPosition.value
+    navigation.start(option, loadedRoute, pos ? { lat: pos.lat, lng: pos.lng } : null)
+  }
+  recenterRequest.value += 1
+}
+
+function handleEndNavigation(): void {
+  navigation.end()
+}
+
+function handleDoneNavigation(): void {
+  // Arrival: finish navigation and stop GPS tracking when no longer needed.
+  navigation.end()
+  if (journey.destination.value) {
+    journey.endJourney()
+  }
+}
+
+/** Rider position shown during navigation: the navigation feed or the GPS fix. */
+const navMapPosition = computed(() => {
+  const navPos = navigation.state.value.position
+  if (navPos) return navPos
+  if (navigation.state.value.active) return mapUserPosition.value
+  return journey.journeyPosition.value
+})
+
+/** Dashed walking leg from the rider to the boarding stop. */
+const navWalkPath = computed<LatLngTuple[] | null>(() => {
+  const state = navigation.state.value
+  if (!state.active || state.phase !== 'walking') return null
+  const pos = navMapPosition.value
+  const board = state.plan?.option.boardingStop
+  if (!pos || !board) return null
+  return [
+    [pos.lat, pos.lng],
+    [board.lat, board.lng],
+  ]
+})
 
 function handleListStopSelection(seq: number): void {
   selectedStopSeq.value = seq
@@ -459,10 +553,13 @@ watch(
           :locating="locating"
           :focus-user-request="focusUserRequest"
           :destination-stop="journey.destination.value?.stop ?? null"
-          :journey-position="journey.journeyPosition.value"
-          :journey-path="journey.journeyPath.value"
+          :journey-position="navMapPosition"
+          :journey-path="navigation.state.value.plan?.busPath ?? null"
           :selecting-destination="journey.selectingDestination.value"
           :follow-journey="journey.isActive.value"
+          :navigation-mode="navigation.state.value.active"
+          :walk-path="navWalkPath"
+          :recenter-request="recenterRequest"
           :street-geometry="streetGeometry"
           :street-geometry-loading="streetGeometryLoading"
           :street-geometry-enabled="streetGeometryEnabled"
@@ -475,9 +572,27 @@ watch(
           @toggle-fullscreen="handleToggleFullscreen"
         />
 
+        <YbsNavigationView
+          v-if="navigation.state.value.active"
+          :state="navigation.state.value"
+          @recenter="recenterRequest += 1"
+          @pause="navigation.pauseSimulator()"
+          @resume="navigation.resumeSimulator()"
+          @end="handleEndNavigation"
+          @done="handleDoneNavigation"
+        />
+
         <YbsJourneyAlert
-          :alert="journey.alert.value"
-          @dismiss="journey.dismissAlert"
+          :alert="navigation.state.value.alert ?? journey.alert.value"
+          @dismiss="navigation.dismissAlert(); journey.dismissAlert()"
+        />
+
+        <YbsNearbyStops
+          :stops="journey.nearbyStops.value"
+          :visible="journey.nearbyPopupVisible.value"
+          :loading="journey.nearbyLoading.value"
+          @pick="handleNearbyPick"
+          @dismiss="journey.dismissNearbyPopup"
         />
 
         <div v-if="routeLoading" class="map-overlay" role="status">
@@ -571,7 +686,7 @@ watch(
           :options-error="journey.optionsError.value"
           :stops-view="journey.stopsView.value"
           :alert="journey.alert.value"
-          :multiplier="journey.multiplier.value"
+          :nearby-count="journey.nearbyStops.value.length"
           :user-status="userStatus"
           :user-position="userPosition"
           :locating="locating"
@@ -579,12 +694,7 @@ watch(
           @pick-destination="handlePickDestination"
           @cancel-destination="handleCancelDestination"
           @find-buses="journey.searchOptions(userPosition)"
-          @start="journey.startRide"
-          @pause="journey.pauseRide"
-          @resume="journey.resumeRide"
-          @restart="journey.restartRide"
-          @end="journey.endJourney"
-          @set-multiplier="journey.setMultiplier"
+          @start="handleStartNavigation"
         />
       </section>
 

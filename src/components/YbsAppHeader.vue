@@ -28,6 +28,10 @@ const routeCountLabel = computed(() =>
     : t('app.routesCount', { count: props.routeCount }),
 )
 
+function reloadPage(): void {
+  window.location.reload()
+}
+
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName
@@ -47,10 +51,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 
 <template>
   <header class="app-header">
-    <div class="brand">
-      <div class="brand__mark" aria-hidden="true">
-        <YbsIcon name="bus" :size="23" :stroke-width="1.7" />
-      </div>
+    <div class="brand" title="Reload" @click="reloadPage">
+      <img
+        class="brand__logo"
+        src="/white.png"
+        alt=""
+        aria-hidden="true"
+        width="44"
+        height="44"
+      />
       <div class="brand__text">
         <p class="brand__title">{{ t('app.title') }}</p>
         <p class="brand__subtitle">{{ t('app.subtitle') }}</p>
@@ -134,22 +143,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 .brand {
   display: flex;
   align-items: center;
+  cursor: pointer;
   gap: 12px;
   min-width: 0;
 }
 
-.brand__mark {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 16px;
-  color: #06231f;
-  background: linear-gradient(145deg, #6ef0c8, #10b981);
-  box-shadow:
-    0 6px 18px -8px rgba(52, 211, 153, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+.brand__logo {
+  width: 50px;
+  height: 50px;
   flex: none;
+  object-fit: contain;
 }
 
 .brand__text {
@@ -382,10 +385,9 @@ display: none;
     grid-area: brand;
   }
 
-  .brand__mark {
+  .brand__logo {
     width: 38px;
     height: 38px;
-    border-radius: 12px;
   }
 
   .brand__title {

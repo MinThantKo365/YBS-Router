@@ -37,9 +37,18 @@ const en = {
 
   'journey.eyebrow': 'Live journey tracking',
   'journey.title': 'Journey planner',
+  'journey.liveTracking': 'Live location',
+  'journey.realGpsNote':
+    'Following your real GPS location. The alert sounds before your destination stop.',
+  'journey.offRoute':
+    'You are away from the bus route — the stop count may be approximate.',
   'journey.simNote':
     'Simulated ride along the real YBS route — separate from your GPS position.',
   'journey.pickDestination': 'Tap a stop on the map to set your destination',
+  'journey.nearbyTitle': 'Stops near you',
+  'journey.nearbySubtitle':
+    'Tap a stop to ride to it. Buses that serve it are listed.',
+  'journey.nearestStopHere': 'Nearest stop to you',
   'journey.destination': 'Destination',
   'journey.cancelDestination': 'Change destination',
   'journey.planning': 'Finding YBS buses…',
@@ -54,6 +63,7 @@ const en = {
   'journey.walkTo': 'Walk {distance} to the boarding stop',
   'journey.fromStart': 'Starts at the route beginning (no nearby stop found)',
   'journey.start': 'Start journey',
+  'journey.simulateTest': 'Test (simulate)',
   'journey.pause': 'Pause',
   'journey.resume': 'Resume',
   'journey.restart': 'Restart',
@@ -63,8 +73,11 @@ const en = {
   'journey.remainingStops': 'Stops to go',
   'journey.remainingDistance': 'Distance to destination',
   'journey.progress': 'Journey progress',
-  'journey.idle':
-    'Open My Location, then tap any stop on the map as your destination.',
+  'journey.destinationHint':
+    'Choose a stop from the "Stops near you" popup, or tap any stop on the map.',
+  'journey.locationFirstHint':
+    'Open My Location first — stops near you will pop up automatically.',
+  'journey.nearbyCount': '{count} stops near you',
   'journey.noLocation':
     'Your location is off — buses are matched from the route start instead.',
   'journey.alertTitle': 'Get ready to exit!',
@@ -73,6 +86,11 @@ const en = {
   'journey.arrivedMessage':
     'You have reached your destination.',
   'journey.dismiss': 'Dismiss',
+
+  'nav.recenter': 'Recenter on my location',
+  'nav.exit': 'Exit navigation',
+  'nav.endNavigation': 'End',
+  'nav.done': 'Done',
 
   'stopsPanel.label': 'Stop panels',
   'stopsPanel.list': 'Stops',
@@ -272,10 +290,19 @@ const my: Record<keyof typeof en, string> = {
 
   'journey.eyebrow': 'တိုက်ရိုက် ခရီးခြေရာခံမှု',
   'journey.title': 'ခရီး စီစဉ်ရန်',
+  'journey.liveTracking': 'တိုက်ရိုက် တည်နေရာ',
+  'journey.realGpsNote':
+    'သင့် GPS တည်နေရာအစစ်ကို လိုက်ကြည့်နေသည်။ ဆုံးမှတ်တိုင်မရောက်မှ အသိပေးမည်။',
+  'journey.offRoute':
+    'ဘတ်စ်ကားလမ်းကြောင်းအနက်မှ ဝေးကွာနေသည် — မှတ်တိုင်အရေအတွက်သည် ခန့်မှန်းသာ ဖြစ်နိုင်သည်။',
   'journey.simNote':
     'YBS လမ်းကြောင်းအစစ်အတိုင်း သရုပ်ပြခရီး — GPS တည်နေရာနှင့် သီးခြားဖြစ်သည်။',
   'journey.pickDestination':
     'သင့်ဆုံးမှတ်တိုင် သတ်မှတ်ရန် မြေပုံပေါ်မှ မှတ်တိုင်တစ်ခုကို နှိပ်ပါ',
+  'journey.nearbyTitle': 'သင့်အနီးရှိ မှတ်တိုင်များ',
+  'journey.nearbySubtitle':
+    'သွားလိုသော မှတ်တိုင်ကို နှိပ်ပါ။ ၎င်းမှတ်တိုင်သို့ ရောက်သော ဘတ်စ်ကားများ ပါဝင်သည်။',
+  'journey.nearestStopHere': 'သင့်အနီးဆုံး မှတ်တိုင်',
   'journey.destination': 'ဆုံးမှတ်တိုင်',
   'journey.cancelDestination': 'ဆုံးမှတ်တိုင် ပြောင်းရန်',
   'journey.planning': 'YBS ဘတ်စ်ကားများ ရှာဖွေနေသည်…',
@@ -290,6 +317,7 @@ const my: Record<keyof typeof en, string> = {
   'journey.walkTo': 'စီးရမည့်မှတ်တိုင်သို့ {distance} သို့ လမ်းလျှောက်ပါ',
   'journey.fromStart': 'လမ်းကြောင်းအစမှ စတင်သည် (အနီးအနား မှတ်တိုင် မတွေ့ပါ)',
   'journey.start': 'ခရီး စတင်ရန်',
+  'journey.simulateTest': 'စမ်းသပ်ရန် (သရုပ်ပြ)',
   'journey.pause': 'ရပ်ရန်',
   'journey.resume': 'ဆက်လုပ်ရန်',
   'journey.restart': 'ပြန်စရန်',
@@ -299,8 +327,11 @@ const my: Record<keyof typeof en, string> = {
   'journey.remainingStops': 'ကျန်မှတ်တိုင်များ',
   'journey.remainingDistance': 'ဆုံးမှတ်တိုင်သို့ အကွာအဝေး',
   'journey.progress': 'ခရီး တိုးတက်မှု',
-  'journey.idle':
-    'ကျွန်ုပ်၏ တည်နေရာကို ဖွင့်ပြီး ဆုံးမှတ်တိုင် သတ်မှတ်ရန် မြေပုံပေါ်မှ မှတ်တိုင်ကို နှိပ်ပါ။',
+  'journey.destinationHint':
+    '"သင့်အနီးရှိ မှတ်တိုင်များ" popup မှ ရွေးပါ သို့မဟုတ် မြေပုံပေါ်မှ မှတ်တိုင်ကို နှိပ်ပါ။',
+  'journey.locationFirstHint':
+    'ကျွန်ုပ်၏ တည်နေရာကို ဦးစွာ ဖွင့်ပါ — အနီးရှိ မှတ်တိုင်များ အလိုအလျောက် ပေါ်လာမည်။',
+  'journey.nearbyCount': 'အနီးရှိ မှတ်တိုင် {count} ခု',
   'journey.noLocation':
     'တည်နေရာ ပိတ်ထားသည် — လမ်းကြောင်းအစမှ ဘတ်စ်ကားများကို တွက်ချက်ပေးသည်။',
   'journey.alertTitle': 'မှတ်တိုင်ဆင်းရန် အသင့်ပြင်ပါ',
@@ -308,6 +339,11 @@ const my: Record<keyof typeof en, string> = {
   'journey.arrivedTitle': 'သင့်မှတ်တိုင်သို့ ရောက်ရှိပါပြီ',
   'journey.arrivedMessage': 'သင့်ရွေးချယ်ထားသော မှတ်တိုင်သို့ ရောက်ရှိပါပြီ။',
   'journey.dismiss': 'ပိတ်ရန်',
+
+  'nav.recenter': 'တည်နေရာကို ပြန်တူစေရန်',
+  'nav.exit': 'လမ်းညွှန်မှ ထွက်ရန်',
+  'nav.endNavigation': 'အဆုံးသတ်ရန်',
+  'nav.done': 'ရပြီ',
 
   'stopsPanel.label': 'မှတ်တိုင် အကန့်များ',
   'stopsPanel.list': 'မှတ်တိုင်များ',
