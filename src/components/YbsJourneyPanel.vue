@@ -41,6 +41,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'open-location': []
+  'open-nearest': []
   'pick-destination': []
   'cancel-destination': []
   'find-buses': []
@@ -154,6 +155,15 @@ function walkLabel(option: JourneyOption): string {
           : '' }}
       </p>
       <p v-else class="step__hint">{{ t('journey.locationFirstHint') }}</p>
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        :disabled="!hasLocation"
+        @click="emit('open-nearest')"
+      >
+        <YbsIcon name="map-pin" :size="13" />
+        {{ t('journey.nearestStops') }}
+      </button>
     </div>
 
     <!-- 2. Destination — pick from the popup, or tap a stop on the map. -->

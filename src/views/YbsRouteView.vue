@@ -28,7 +28,7 @@ import {
 import { normalizeRouteId, RouteDataError } from '@/services/ybsDataAdapter'
 import type { LatLngTuple, YbsRoute, YbsRouteSummary } from '@/types/ybs'
 
-type TabId = 'routes' | 'search' | 'stops' | 'info' | 'bus' | 'journey'
+type TabId = 'routes' | 'search' | 'stops' | 'info' | 'bus' | 'journey' | 'nearest'
 
 interface TabItem {
   id: TabId
@@ -123,6 +123,10 @@ const bottomPane = ref<'list' | 'search'>('list')
 const sheetCollapsed = ref(false)
 
 function handleTabClick(id: TabId): void {
+  if (id === 'nearest') {
+    handleOpenNearest()
+    return
+  }
   if (activeTab.value === id) {
     // Tapping the already-active tab hides/shows the content sheet (phones),
     // giving the map the full screen.
@@ -190,6 +194,7 @@ const tabItems = computed<TabItem[]>(() => [
   { id: 'routes', label: t('tabs.routes'), icon: 'route' },
   { id: 'search', label: t('tabs.search'), icon: 'search' },
   { id: 'stops', label: t('tabs.stops'), icon: 'map-pin' },
+  { id: 'nearest', label: t('journey.nearestStops'), icon: 'map-pin' },
   { id: 'journey', label: t('tabs.journey'), icon: 'navigation' },
   { id: 'info', label: t('tabs.info'), icon: 'info' },
   { id: 'bus', label: t('tabs.bus'), icon: 'bus' },
@@ -348,13 +353,32 @@ function handleOpenLocation(): void {
   if (userStatus.value !== 'active') startUserLocation()
 }
 
+const nearestRequested = ref(false)
+
+function handleOpenNearest(): void {
+  nearestRequested.value = true
+  if (userStatus.value !== 'active') {
+    startUserLocation()
+  } else if (userPosition.value) {
+    void journey.showNearbyStops(userPosition.value).then(() => {
+      nearestRequested.value = false
+    })
+  }
+}
+
 // When the rider turns GPS on (or moves), refresh the nearby-stop popup,
 // re-find buses from the new location, and feed the active journey.
 watch(
   () => userPosition.value,
   (position) => {
     if (!position) return
-    void journey.refreshNearbyStops(position)
+    void (async () => {
+      await journey.refreshNearbyStops(position)
+      if (nearestRequested.value) {
+        nearestRequested.value = false
+        journey.openNearbyPopup()
+      }
+    })()
     journey.updatePosition(position)
     if (navigation.state.value.active) {
       navigation.pushRealPosition({ lat: position.lat, lng: position.lng })
@@ -691,6 +715,7 @@ watch(
           :user-position="userPosition"
           :locating="locating"
           @open-location="handleOpenLocation"
+          @open-nearest="handleOpenNearest"
           @pick-destination="handlePickDestination"
           @cancel-destination="handleCancelDestination"
           @find-buses="journey.searchOptions(userPosition)"

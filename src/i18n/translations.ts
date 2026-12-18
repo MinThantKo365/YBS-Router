@@ -78,6 +78,7 @@ const en = {
   'journey.locationFirstHint':
     'Open My Location first — stops near you will pop up automatically.',
   'journey.nearbyCount': '{count} stops near you',
+  'journey.nearestStops': 'Nearest stops',
   'journey.noLocation':
     'Your location is off — buses are matched from the route start instead.',
   'journey.alertTitle': 'Get ready to exit!',
@@ -332,6 +333,7 @@ const my: Record<keyof typeof en, string> = {
   'journey.locationFirstHint':
     'ကျွန်ုပ်၏ တည်နေရာကို ဦးစွာ ဖွင့်ပါ — အနီးရှိ မှတ်တိုင်များ အလိုအလျောက် ပေါ်လာမည်။',
   'journey.nearbyCount': 'အနီးရှိ မှတ်တိုင် {count} ခု',
+  'journey.nearestStops': 'အနီးဆုံး မှတ်တိုင်များ',
   'journey.noLocation':
     'တည်နေရာ ပိတ်ထားသည် — လမ်းကြောင်းအစမှ ဘတ်စ်ကားများကို တွက်ချက်ပေးသည်။',
   'journey.alertTitle': 'မှတ်တိုင်ဆင်းရန် အသင့်ပြင်ပါ',

@@ -162,7 +162,6 @@ export function useJourney() {
       const found = await findNearbyStops(position, NEARBY_RADIUS_M)
       if (token !== nearbyToken) return
       nearbyStops.value = found
-      nearbyPopupVisible.value = found.length > 0
     } catch {
       if (token !== nearbyToken) return
       nearbyStops.value = []
@@ -173,6 +172,17 @@ export function useJourney() {
 
   function dismissNearbyPopup(): void {
     nearbyPopupVisible.value = false
+  }
+
+  function openNearbyPopup(): void {
+    nearbyPopupVisible.value = nearbyStops.value.length > 0
+  }
+
+  async function showNearbyStops(
+    position: { lat: number; lng: number } | null,
+  ): Promise<void> {
+    await refreshNearbyStops(position)
+    openNearbyPopup()
   }
 
   /* ---------- Bus search ---------- */
@@ -549,6 +559,8 @@ export function useJourney() {
     nearbyLoading,
     refreshNearbyStops,
     dismissNearbyPopup,
+    openNearbyPopup,
+    showNearbyStops,
     setDestinationFromMatch,
     journeyPosition,
     journeyPath,
